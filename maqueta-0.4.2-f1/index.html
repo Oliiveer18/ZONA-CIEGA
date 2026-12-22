@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>Zona Ciega · La Línea Gris</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: black;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #242424;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-splash.show-image--false {
+	display: none;
+}
+
+#status-splash.fullsize--true {
+	height: 100%;
+	width: 100%;
+	object-fit: contain;
+}
+
+#status-splash.use-filter--false {
+	image-rendering: pixelated;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+		
+#status-splash {display:none}
+#status {background:radial-gradient(ellipse at 60% 130%,#424843,#121b20 75%)}
+#status::before {content:'Z O N A    C I E G A';white-space:pre;color:#ebaa55;font:600 12px system-ui;letter-spacing:3px}
+#status::after {content:'LA LÍNEA GRIS  ·  v0.4.2-maqueta  ·  F1';color:#f3eee1;font:800 clamp(28px,6vw,82px) system-ui;letter-spacing:-.03em}
+#status-progress {accent-color:#ebaa55;height:5px;width:34%;bottom:22%}
+#canvas {width:100vw!important;height:100dvh!important;touch-action:none}
+#orient {display:none}
+@media (orientation:portrait){#orient {display:grid;place-items:center;position:fixed;inset:0;background:#111b20;color:#fff4db;font:600 17px system-ui;z-index:5}}
+</style>
+		
+	</head>
+	<body><div id="orient">Gira el iPhone para recorrer la calle</div>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="status">
+			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<style>
+#zc{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:auto;background:#101819ee;color:#f6f1e7;font:16px system-ui;touch-action:pan-y}#zc[hidden]{display:none}#zc section{max-width:620px;padding:20px 34px}#zc small{letter-spacing:.14em;color:#e3b571}#zc h2{margin:8px 0;font-size:23px}#zc p{line-height:1.4;margin:10px 0}#zc button{padding:13px 17px;border-radius:9px;border:0;background:#344341;color:white;font:600 16px system-ui;margin:4px}#zc button:first-child{background:#efb864;color:#141813}#zc button:disabled{opacity:.55}
+</style>
+<div id="zc" hidden><section><small>ZONA CIEGA　/　0.4.2　·　Fase 1</small><h2 id="zct"></h2><p id="zcp"></p><div id="zcb"></div><p id="zcn"></p></section></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id),layer=$('zc'),key='zona-ciega-042-F1',diag=location.search.includes('prueba');
+let saved,lock,changes=0,hidden=0;
+try{saved=JSON.parse(localStorage.getItem(key))}catch(e){}
+function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;$('zcb').append(b);return b}
+function panel(title,body){layer.hidden=false;$('zct').textContent=title;$('zcp').textContent=body;$('zcb').replaceChildren();$('zcn').textContent=''}
+function exportar(info){
+const file='zona-ciega-0.4.2-fase-1.txt',text=JSON.stringify(info,null,2);
+button('Compartir informe',async()=>{try{const f=new File([text],file,{type:'text/plain'});if(navigator.canShare?.({files:[f]}))await navigator.share({files:[f],title:file});else await navigator.share({text})}catch(e){$('zcn').textContent='También puedes guardar el archivo o copiar el informe.'}});
+button('Guardar archivo',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=file;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)});
+button('Copiar',async()=>{try{await navigator.clipboard.writeText(text);$('zcn').textContent='Informe copiado.'}catch(e){$('zcn').textContent='Usa Guardar archivo.'}})
+}
+const estadoGL={perdidas:0,restauraciones:0};
+if(diag){
+ const lienzo=$("canvas");
+ lienzo?.addEventListener("webglcontextlost",()=>estadoGL.perdidas++);
+ lienzo?.addEventListener("webglcontextrestored",()=>estadoGL.restauraciones++);
+}
+window.zcEntorno=()=>{const c=$('canvas');return {webgl:{...estadoGL},aislado:window.crossOriginIsolated,ua:navigator.userAgent,dpr:devicePixelRatio,ventana:[innerWidth,innerHeight],canvas:[c.width,c.height],orientacion:innerWidth>innerHeight?'horizontal':'vertical',cambios:changes,ocultaciones:hidden,mandos:Array.from(navigator.getGamepads?.()||[]).filter(Boolean).map(p=>p.id)}};
+window.zcGuardar=r=>{saved=r;try{localStorage.setItem(key,JSON.stringify(r))}catch(e){}if(r.completo){lock?.release().catch(()=>{});panel('Diagnóstico terminado','Fase 1 · '+Object.keys(r.tramos).length+' tramos. Comparte el informe o guárdalo en Archivos.');exportar(r)}};
+window.zcInicio=fn=>{
+if(!diag){fn();return}
+const previo=saved&&saved.tramos;
+panel(previo?(saved.completo?'Informe ya disponible':'Informe parcial disponible'):'Diagnóstico de Safari',previo?'Recupera el informe sin repetir la prueba.':'Una ejecución de unos tres minutos. Mantén el iPhone en horizontal, Safari visible y no toques la pantalla hasta que termine.');
+if(previo){exportar(saved);if(saved.completo)return}
+const b=button(previo?'Iniciar de nuevo':'Empezar fase 1',()=>{if(innerWidth<=innerHeight)return;b.disabled=true;layer.hidden=true;if(navigator.wakeLock)navigator.wakeLock.request('screen').then(x=>lock=x).catch(()=>{});requestAnimationFrame(()=>requestAnimationFrame(fn))});
+function orientar(){if(layer.hidden||!b.isConnected)return;b.disabled=innerWidth<=innerHeight;$('zcn').textContent=b.disabled?'Gira el iPhone antes de empezar.':''}
+orientar();addEventListener('resize',()=>{changes++;orientar()});document.addEventListener('visibilitychange',()=>{if(document.hidden)hidden++})
+}
+})();
+</script>
+<script src="index.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":["--audio-driver","Dummy"],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":48627008,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		const lines = text.split('\n');
+		lines.forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		if (err instanceof Error) {
+			setStatusNotice(err.message);
+		} else if (typeof err === 'string') {
+			setStatusNotice(err);
+		} else {
+			setStatusNotice('An unknown error occurred.');
+		}
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	}).filter(feature => GODOT_THREADS_ENABLED || !location.hostname.startsWith('192.168.') || !feature.startsWith('Secure Context'));
+
+	if (missing.length !== 0) {
+		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
+			let serviceWorkerRegistrationPromise;
+			try {
+				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
+			} catch (err) {
+				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
+			}
+			// There's a chance that installing the service worker would fix the issue
+			Promise.race([
+				serviceWorkerRegistrationPromise.then((registration) => {
+					if (registration != null) {
+						return Promise.reject(new Error('Service worker already exists.'));
+					}
+					return registration;
+				}).then(() => engine.installServiceWorker()),
+				// For some reason, `getRegistration()` can stall
+				new Promise((resolve) => {
+					setTimeout(() => resolve(), 2000);
+				}),
+			]).then(() => {
+				// Reload if there was no error.
+				window.location.reload();
+			}).catch((err) => {
+				console.error('Error while registering service worker:', err);
+			});
+		} else {
+			// Display the message as usual
+			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+			displayFailureNotice(missingMsg + missing.join('\n'));
+		}
+	} else {
+		setStatusMode('progress');
+		window.zcInicio(()=>{
+		engine.startGame({
+			'onProgress': function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		}).then(() => {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+		});
+	}
+}());
+		</script>
+	</body>
+</html>
+
